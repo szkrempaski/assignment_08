@@ -41,20 +41,18 @@ def points_in_zips(frame: pd.DataFrame, lat: str, lon: str,
            1    13027
            ...
 
-    How to build it:
-
-    - Keep the rows whose point is not missing: `frame.dropna(subset=[lat, lon])`.
-    - Turn them into a GeoDataFrame of points: `gpd.GeoDataFrame(rows,
-      geometry=gpd.points_from_xy(rows[lon], rows[lat]), crs=LATLON_CRS)` —
-      x is longitude, y is latitude.
-    - `gpd.sjoin(points, zips[["zip", "geometry"]], how="left",
-      predicate="within")` — a *spatial* join: each point gets the `zip` of the
-      polygon it is within.
-    - Return its `zip` column, re-indexed to `frame.index` (`.reindex(frame.index)`)
-      so the missing rows come back as NaN.
+    A spatial join: points on one side, ZIP polygons on the other.
     """
-    # TODO: your code here
-    pass
+    rows = frame.dropna(subset=[lat, lon])
+    points = gpd.GeoDataFrame(
+        rows[[lat, lon]],
+        geometry=gpd.points_from_xy(rows[lon], rows[lat]),
+        crs=LATLON_CRS,
+    )
+    joined = gpd.sjoin(points, zips[["zip", "geometry"]], how="left",
+                       predicate="within")
+    joined = joined[~joined.index.duplicated(keep="first")]
+    return joined["zip"].reindex(frame.index)
 
 
 def add_zips(customers: pd.DataFrame, zips: gpd.GeoDataFrame) -> pd.DataFrame:
@@ -62,26 +60,22 @@ def add_zips(customers: pd.DataFrame, zips: gpd.GeoDataFrame) -> pd.DataFrame:
     each member's Home and Work point falls in (missing when there is no point).
 
     A new DataFrame; `customers` itself is not changed.
-
-    How to build it:
-
-    - Copy `customers`.
-    - `home_zip` <- points_in_zips(the copy, "home_lat", "home_lon", zips);
-      `work_zip` the same with the work columns.
     """
-    # TODO: your code here
-    pass
+    result = customers.copy()
+    result["home_zip"] = points_in_zips(result, "home_lat", "home_lon", zips)
+    result["work_zip"] = points_in_zips(result, "work_lat", "work_lon", zips)
+    return result
 
 
 def zip_centers(zips: gpd.GeoDataFrame) -> pd.DataFrame:
     """The center of each ZIP code: a DataFrame with columns `zip`, `lat`, `lon`.
 
-    A polygon's center is its *centroid*. Computing it in latitude/longitude gives
-    a slightly wrong answer (degrees are not the same size everywhere), so:
-
-    - `zips.to_crs(METERS_CRS).centroid` — the centers, measured in meters;
-    - `.to_crs(LATLON_CRS)` — back to latitude/longitude;
-    - build the DataFrame from `zips["zip"]`, the points' `.y` (lat) and `.x` (lon).
+    The centroid is computed in meters (a projected CRS), then converted back to
+    latitude/longitude, because degrees are not the same size everywhere.
     """
-    # TODO: your code here
-    pass
+    centers = zips.to_crs(METERS_CRS).centroid.to_crs(LATLON_CRS)
+    return pd.DataFrame({
+        "zip": zips["zip"].to_numpy(),
+        "lat": centers.y.to_numpy(),
+        "lon": centers.x.to_numpy(),
+    })
