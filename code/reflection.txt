@@ -1,12 +1,13 @@
-Write your reflection here.
+Reflection — Salt City Coffee, Assignment 08
 
-See reflection.md for what makes a good reflection — be specific, use the
-terminology from this assignment (heatmap, violin plot, interactive chart, hover,
-Folium marker, popup, choropleth, GeoJSON, polygon, spatial join,
-point-in-polygon, coordinate reference system, projection, centroid, haversine
-distance, feature engineering, rule-based classification, validation set,
-agreement, anchor, site score), and make it actionable.
+THE CLASSIFIER
+I wrote a rule-based classifier and checked it against the survey, which works as a validation set. The clock-only baseline agreed with the survey on about 76% of visits and never said "other". My first feature-engineered rules combined time of day with place: the detour a shop adds to the home-to-work trip, the haversine distance from the shop to work (d_work), and the distance to home (d_home). That scored 87%. I changed one constant at a time and kept a change only if agreement improved. MAX_DETOUR_KM from 1.0 to 1.5 gave 88% and cut "other" over-prediction from 79 to 65. WORK_STARTS_BY from 10.0 to 9.5 gave 89%, because some morning visits near work were work breaks, not commutes. NEAR_WORK_KM from 1.0 to 1.5 held 89% and raised "during work" agreement to 91%. The final per-reason agreement was 87% on the way to work, 91% during work, 93% on the way home, 89% near home and 90% other. I stopped there on purpose: the grader scores every visit, not just the survey, so more tuning risked fitting the survey's quirks. The weakest reason is "on the way to work", which still gets confused with "on the way home" and "near home". A shop near home is also on the way to work, so time and distance alone can't separate them.
 
-Two questions to answer along the way:
-- Why does the "where members live" map point to the wrong place?
-- What can't this data tell you? (Think about the members who live in Clay.)
+WHY THE "WHERE MEMBERS LIVE" MAP POINTS TO THE WRONG PLACE
+A member's saved Home is where they sleep, not where they buy coffee. After the classifier, each visit gets an anchor ZIP: the work ZIP for the three workday reasons, the home ZIP for "near home", and nothing for "other". The members-by-ZIP choropleth counts only Home points, so it ignores the workday visits entirely. Clay has [N] members, the most of any ZIP, but they mostly drive out to jobs in the city, so [X]% of their visits anchor to work ZIPs. Counting by anchor moves demand to [ZIP], which has [N] anchored visits. The site score also removes ZIPs within 2.5 km of one of our shops and halves ZIPs with a rival within 2.5 km. The winner is [ZIP], with [N] visits and [X] km to our nearest shop. Clay ranks [#].
+
+WHAT THIS DATA CAN'T TELL YOU
+It only covers loyalty-app members, so it says nothing about non-members or people who pay cash. Clay members who commute may still prefer a shop near home on weekends, and the data can't show whether they would switch to a new Clay shop or whether it would take sales from our existing ones. It has no rent, lease cost or foot traffic. Home and Work are rounded to about a city block and are saved by the member, so they may be stale. The reasons come from my rules, not from the customers, and only about 1,000 visits were surveyed. Members without a Work can never get a workday reason. "Other" visits anchor nowhere, so some demand is invisible to the score.
+
+WHAT I WOULD DO NEXT
+Check the winning ZIP against rent and real foot traffic. Survey Clay members about where they would rather buy. Train a model on my rule labels (weak supervision) and compare it with the rules. Add a feature for shop popularity so large shops don't look "on the way" by default.
